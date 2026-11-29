@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#2e5e4e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Veloutés">
+<title>🥣 Mon Carnet de Veloutés</title>
+<style>
+  :root{
+    --bg:#f6f3ee; --card:#ffffff; --accent:#2e5e4e; --accent2:#d9822b;
+    --text:#333; --muted:#8a857d; --danger:#c0392b;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{font-family:-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); min-height:100vh;}
+  header{background:var(--accent); color:#fff; padding:16px; text-align:center; position:sticky; top:0; z-index:10; box-shadow:0 2px 8px rgba(0,0,0,.15);}
+  header h1{font-size:1.2rem;}
+  header p{font-size:.8rem; opacity:.8;}
+  .searchbar{display:flex; gap:8px; padding:12px;}
+  .searchbar input{flex:1; padding:10px 14px; border:1px solid #ddd; border-radius:20px; font-size:.95rem;}
+  .searchbar button{background:var(--accent2); color:#fff; border:none; border-radius:20px; padding:0 18px; font-size:1.3rem; cursor:pointer;}
+  main{padding:0 12px 110px;}
+  .card{background:var(--card); border-radius:14px; padding:16px; margin-bottom:12px; box-shadow:0 1px 4px rgba(0,0,0,.08); cursor:pointer;}
+  .card h2{font-size:1.05rem; color:var(--accent); margin-bottom:4px;}
+  .card .tags{display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;}
+  .tag{background:#eef4f1; color:var(--accent); font-size:.72rem; padding:3px 10px; border-radius:12px;}
+  .card .fav{float:right; font-size:1.2rem; background:none; border:none; cursor:pointer;}
+  .detail{display:none; margin-top:12px; border-top:1px dashed #ddd; padding-top:12px; font-size:.9rem;}
+  .detail.open{display:block;}
+  .detail h3{font-size:.85rem; color:var(--accent2); text-transform:uppercase; letter-spacing:.5px; margin:10px 0 4px;}
+  .detail ul{list-style:none;}
+  .detail li{padding:3px 0 3px 18px; position:relative;}
+  .detail li::before{content:"•"; position:absolute; left:4px; color:var(--accent2);}
+  .del{background:none; border:none; color:var(--danger); font-size:.75rem; margin-top:10px; cursor:pointer;}
+  .backup-bar{position:fixed; bottom:0; left:0; right:0; background:rgba(246,243,238,.95); backdrop-filter:blur(8px); border-top:1px solid #e3ddd3; padding:10px 12px; display:flex; gap:8px; justify-content:center; z-index:9;}
+  .backup-bar button{background:#fff; color:var(--accent); border:1px solid var(--accent); border-radius:10px; padding:8px 14px; font-size:.82rem; font-weight:600; cursor:pointer;}
+  /* Modal ajout */
+  .modal{display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:20; justify-content:center; align-items:flex-end;}
+  .modal.open{display:flex;}
+  .modal form{background:#fff; width:100%; max-width:480px; border-radius:18px 18px 0 0; padding:20px; max-height:85vh; overflow-y:auto;}
+  .modal label{font-size:.8rem; font-weight:600; color:var(--accent); display:block; margin:12px 0 4px;}
+  .modal input,.modal textarea{width:100%; border:1px solid #ddd; border-radius:10px; padding:10px; font-size:.9rem; font-family:inherit;}
+  .modal textarea{min-height:80px;}
+  .modal .actions{display:flex; gap:10px; margin-top:18px;}
+  .modal .actions button{flex:1; padding:12px; border:none; border-radius:12px; font-size:.95rem; cursor:pointer;}
+  .save{background:var(--accent); color:#fff;}
+  .cancel{background:#eee;}
+  .empty{text-align:center; color:var(--muted); padding:40px 20px; line-height:1.5;}
+</style>
+</head>
+<body>
+<header>
+  <h1>🥣 Mon Carnet de Veloutés</h1>
+  <p>Mes meilleures recettes Thermomix · 100 % hors ligne</p>
+</header>
+
+<div class="searchbar">
+  <input id="search" type="search" placeholder="Rechercher un légume, une recette…" oninput="render()">
+  <button onclick="openModal()" title="Ajouter une recette">＋</button>
+</div>
+
+<main id="list"></main>
+
+<div class="backup-bar">
+  <button type="button" onclick="exportRecipes()">⬇️ Exporter JSON</button>
+  <button type="button" onclick="document.getElementById('import-file').click()">⬆️ Importer JSON</button>
+  <input id="import-file" type="file" accept="application/json,.json" style="display:none" onchange="importRecipes(event)">
+</div>
+
+<div class="modal" id="modal">
+  <form onsubmit="saveRecipe(event)">
+    <h2 style="color:var(--accent)">Nouvelle recette</h2>
+    <label>Titre</label>
+    <input id="f-title" required placeholder="Velouté de…">
+    <label>Ingrédients (un par ligne)</label>
+    <textarea id="f-ing" placeholder="500 g de légumes…"></textarea>
+    <label>Étapes Thermomix (une par ligne)</label>
+    <textarea id="f-steps" placeholder="20 min/100°C/vit. 1…"></textarea>
+    <label>Astuces / tags (séparés par des virgules)</label>
+    <input id="f-tags" placeholder="automne, sans crème…">
+    <div class="actions">
+      <button type="button" class="cancel" onclick="closeModal()">Annuler</button>
+      <button type="submit" class="save">Enregistrer</button>
+    </div>
+  </form>
+</div>
+
+<script>
+const DEFAULT_RECIPES = [];
+
+let recipes = JSON.parse(localStorage.getItem("veloutes") || "null") || DEFAULT_RECIPES;
+function persist(){ localStorage.setItem("veloutes", JSON.stringify(recipes)); }
+
+function render(){
+  const q = document.getElementById("search").value.toLowerCase();
+  const list = document.getElementById("list");
+  const filtered = recipes.filter(r =>
+    r.title.toLowerCase().includes(q) || r.tags.join(" ").toLowerCase().includes(q) ||
+    r.ing.join(" ").toLowerCase().includes(q));
+  if (!filtered.length) {
+    list.innerHTML = recipes.length === 0
+      ? `<div class="empty">Votre carnet est vide 🥣<br><small>Appuyez sur <b>⬆️ Importer JSON</b> en bas pour charger vos recettes, ou sur <b>＋</b> pour en créer une.</small></div>`
+      : `<div class="empty">Aucune recette trouvée 🍂</div>`;
+    return;
+  }
+  list.innerHTML = "";
+  filtered.forEach(r => {
+    const div = document.createElement("div");
+    div.className = "card";
+    div.innerHTML = `
+      <button class="fav" onclick="event.stopPropagation(); toggleFav(${r.id})">${r.fav ? "⭐" : "☆"}</button>
+      <h2>${escapeHtml(r.title)}</h2>
+      <div class="tags">${r.tags.map(t=>`<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>
+      <div class="detail" id="d${r.id}">
+        <h3>Ingrédients</h3>
+        <ul>${r.ing.map(i=>`<li>${escapeHtml(i)}</li>`).join("")}</ul>
+        <h3>Étapes</h3>
+        <ul>${r.steps.map(s=>`<li>${escapeHtml(s)}</li>`).join("")}</ul>
+        <button class="del" onclick="event.stopPropagation(); delRecipe(${r.id})">🗑 Supprimer</button>
+      </div>`;
+    div.onclick = () => document.getElementById("d"+r.id).classList.toggle("open");
+    list.appendChild(div);
+  });
+}
+
+function toggleFav(id){
+  recipes = recipes.map(r => r.id===id ? {...r, fav:!r.fav} : r);
+  persist(); render();
+}
+function delRecipe(id){
+  if(!confirm("Supprimer cette recette ?")) return;
+  recipes = recipes.filter(r => r.id!==id); persist(); render();
+}
+function openModal(){ document.getElementById("modal").classList.add("open"); }
+function closeModal(){ document.getElementById("modal").classList.remove("open"); }
+function saveRecipe(e){
+  e.preventDefault();
+  const val = id => document.getElementById(id).value.trim();
+  recipes.unshift({
+    id: Date.now(), title: val("f-title"), fav:false,
+    tags: val("f-tags").split(",").map(s=>s.trim()).filter(Boolean),
+    ing: val("f-ing").split("\n").filter(Boolean),
+    steps: val("f-steps").split("\n").filter(Boolean)
+  });
+  persist(); closeModal(); e.target.reset(); render();
+}
+function exportRecipes(){
+  const blob = new Blob([JSON.stringify(recipes, null, 2)], {type:"application/json"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "veloutes-sauvegarde.json";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+function importRecipes(e){
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(reader.result);
+      if(!Array.isArray(parsed)) throw new Error("Format invalide");
+      const existingTitles = new Set(recipes.map(r => r.title.trim().toLowerCase()));
+      let added = 0;
+      parsed.forEach((item, idx) => {
+        if(!item || typeof item.title !== "string" || !item.title.trim()) return;
+        const cleanTitle = item.title.trim();
+        if(existingTitles.has(cleanTitle.toLowerCase())) return;
+        existingTitles.add(cleanTitle.toLowerCase());
+        recipes.unshift({
+          id: Date.now() + idx + 1,
+          title: cleanTitle,
+          fav: Boolean(item.fav),
+          tags: Array.isArray(item.tags) ? item.tags.map(String) : [],
+          ing: Array.isArray(item.ing) ? item.ing.map(String) : [],
+          steps: Array.isArray(item.steps) ? item.steps.map(String) : []
+        });
+        added++;
+      });
+      persist();
+      render();
+      alert(added > 0 ? `${added} nouvelle(s) recette(s) ajoutée(s) !` : "Aucune nouvelle recette à ajouter (déjà présentes).");
+    } catch {
+      alert("Fichier JSON invalide.");
+    }
+    e.target.value = "";
+  };
+  reader.readAsText(file);
+}
+function escapeHtml(s){ const d=document.createElement("div"); d.textContent=s; return d.innerHTML; }
+render();
+</script>
+</body>
+</html>
